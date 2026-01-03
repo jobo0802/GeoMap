@@ -1,0 +1,199 @@
+# Signal-to-Feature Mapping v1
+# Maps raw signals (from UN votes, trade, etc.) to the 15 features used in scoring
+
+version: "1.0.0"
+description: "Initial mapping from real data signals to policy features"
+
+# Feature definitions (target feature space)
+features:
+  - key: "un_voting_alignment_us"
+    description: "UN General Assembly voting alignment with United States"
+    weight: 1.0
+
+  - key: "un_voting_alignment_china"
+    description: "UN General Assembly voting alignment with China"
+    weight: 1.0
+
+  - key: "un_voting_alignment_israel"
+    description: "UN General Assembly voting alignment with Israel"
+    weight: 1.0
+
+  - key: "trade_integration_us"
+    description: "Trade share and integration with United States"
+    weight: 0.8
+
+  - key: "trade_integration_china"
+    description: "Trade share and integration with China"
+    weight: 0.8
+
+  - key: "trade_integration_israel"
+    description: "Trade share and integration with Israel"
+    weight: 0.5
+
+  - key: "security_cooperation_us"
+    description: "Military and security cooperation with US and allies"
+    weight: 0.9
+
+  - key: "democracy_institutions"
+    description: "Democratic governance and rule of law"
+    weight: 0.7
+
+  - key: "human_rights_protection"
+    description: "Human rights institutional protections"
+    weight: 0.6
+
+  - key: "state_economic_control"
+    description: "State control over economy vs market orientation"
+    weight: 0.7
+
+  - key: "strategic_autonomy"
+    description: "Independent foreign policy positioning"
+    weight: 0.6
+
+  - key: "multilateral_engagement"
+    description: "Active participation in multilateral institutions"
+    weight: 0.5
+
+  - key: "sovereignty_emphasis"
+    description: "Emphasis on sovereignty and non-interference"
+    weight: 0.6
+
+  - key: "regional_integration"
+    description: "Regional bloc participation and integration"
+    weight: 0.4
+
+  - key: "sanctions_coordination"
+    description: "Coordination with major sanctions regimes"
+    weight: 0.5
+
+# Signal mappings (how raw signals contribute to features)
+signal_mappings:
+
+  # ===== UN Voting Signals =====
+  UNGA_AGREE_US:
+    target_features:
+      - feature: "un_voting_alignment_us"
+        transform: "identity"  # Use value as-is (already 0-1)
+        contribution: 1.0
+      - feature: "strategic_autonomy"
+        transform: "negate"  # High US alignment = lower autonomy
+        contribution: -0.3
+
+  UNGA_AGREE_CHINA:
+    target_features:
+      - feature: "un_voting_alignment_china"
+        transform: "identity"
+        contribution: 1.0
+      - feature: "sovereignty_emphasis"
+        transform: "identity"
+        contribution: 0.2
+
+  UNGA_AGREE_ISRAEL:
+    target_features:
+      - feature: "un_voting_alignment_israel"
+        transform: "identity"
+        contribution: 1.0
+
+  UNGA_ATTENDANCE_RATE:
+    target_features:
+      - feature: "multilateral_engagement"
+        transform: "identity"
+        contribution: 0.4
+
+  UNGA_ABSTAIN_RATE:
+    target_features:
+      - feature: "strategic_autonomy"
+        transform: "identity"
+        contribution: 0.3
+
+  # ===== Trade Signals =====
+  TRADE_SHARE_US:
+    target_features:
+      - feature: "trade_integration_us"
+        transform: "identity"
+        contribution: 1.0
+      - feature: "strategic_autonomy"
+        transform: "negate"
+        contribution: -0.2
+
+  TRADE_SHARE_CHINA:
+    target_features:
+      - feature: "trade_integration_china"
+        transform: "identity"
+        contribution: 1.0
+      - feature: "strategic_autonomy"
+        transform: "negate"
+        contribution: -0.2
+
+  TRADE_SHARE_ISRAEL:
+    target_features:
+      - feature: "trade_integration_israel"
+        transform: "identity"
+        contribution: 1.0
+
+  TRADE_CONCENTRATION_HHI:
+    target_features:
+      - feature: "strategic_autonomy"
+        transform: "negate"  # High concentration = lower autonomy
+        contribution: -0.3
+
+  # ===== Security/Alliance Signals (for future) =====
+  SECURITY_COOP_US:
+    target_features:
+      - feature: "security_cooperation_us"
+        transform: "identity"
+        contribution: 1.0
+      - feature: "strategic_autonomy"
+        transform: "negate"
+        contribution: -0.4
+
+  # ===== Party Signals (Mode B - for future) =====
+  MANIFESTO_INTLISM:
+    target_features:
+      - feature: "multilateral_engagement"
+        transform: "scale_0_100"  # Manifesto scores are often 0-100
+        contribution: 0.5
+
+  MANIFESTO_MARKET:
+    target_features:
+      - feature: "state_economic_control"
+        transform: "negate_scale_0_100"
+        contribution: -0.8
+
+  MANIFESTO_STATE_CONTROL:
+    target_features:
+      - feature: "state_economic_control"
+        transform: "scale_0_100"
+        contribution: 0.8
+
+# Transform definitions
+transforms:
+  identity:
+    description: "Use value as-is (already normalized 0-1)"
+
+  negate:
+    description: "Flip sign: new_value = -value"
+
+  scale_0_100:
+    description: "Normalize from 0-100 scale to 0-1: new_value = value / 100"
+
+  negate_scale_0_100:
+    description: "Negate then scale: new_value = -(value / 100)"
+
+  clamp_0_1:
+    description: "Clamp value to [0, 1] range"
+
+  sigmoid:
+    description: "Apply logistic sigmoid for smooth transformation"
+
+# Missing data strategies
+missing_data:
+  strategy: "neutral_with_confidence"
+  description: "For missing features, use neutral value (0) and reduce confidence"
+  confidence_penalty: 0.2  # Reduce confidence by 20% per missing feature group
+
+# Confidence calculation
+confidence:
+  method: "weighted_coverage"
+  description: "Confidence = (sum of weights of populated features) / (sum of all feature weights)"
+  min_confidence: 0.3  # Minimum confidence threshold to display results

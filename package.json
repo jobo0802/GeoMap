@@ -1,0 +1,26 @@
+{
+  "name": "geomap",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Geopolitical Alignment Map",
+  "scripts": {
+    "dev": "pnpm --parallel -r dev",
+    "build": "pnpm -r build",
+    "db:start": "docker run -d --name geomap-postgres -e POSTGRES_USER=geomap -e POSTGRES_PASSWORD=geomap_dev_password -e POSTGRES_DB=geomap -p 5432:5432 postgres:16-alpine || docker start geomap-postgres",
+    "db:stop": "docker stop geomap-postgres",
+    "db:remove": "docker stop geomap-postgres && docker rm geomap-postgres",
+    "db:migrate": "pnpm --filter @geomap/api db:migrate",
+    "db:seed": "pnpm --filter @geomap/api db:seed",
+    "db:recompute": "pnpm --filter @geomap/api db:recompute",
+    "test": "pnpm -r test",
+    "clean": "pnpm -r clean"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=8.0.0"
+  }
+}

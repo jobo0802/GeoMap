@@ -1,0 +1,316 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Country {
+  id               String   @id @default(cuid())
+  iso2             String   @unique @db.VarChar(2)
+  iso3             String   @unique @db.VarChar(3)
+  name             String
+  region           String
+  lastComputedAt   DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  parties          Party[]
+  actionSignals    ActionSignal[]
+  powerBalances    PowerBalanceSnapshot[]
+  countryScores    CountryScoreSnapshot[]
+
+  @@index([iso3])
+  @@map("countries")
+}
+
+model Party {
+  id           String   @id @default(cuid())
+  countryId    String
+  name         String
+  abbreviation String?
+  ideologyTag  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  country           Country               @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  partySignals      PartySignal[]
+  partyScores       PartyScoreSnapshot[]
+  dominantIn        PowerBalanceSnapshot[] @relation("DominantParty")
+  weakerIn          PowerBalanceSnapshot[] @relation("WeakerParty")
+
+  @@index([countryId])
+  @@map("parties")
+}
+
+model PowerBalanceSnapshot {
+  id              String    @id @default(cuid())
+  countryId       String
+  date            DateTime  @default(now())
+  dominantPartyId String
+  dominantShare   Float     // 0-1
+  weakerPartyId   String?
+  weakerShare     Float?    // 0-1
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now())
+
+  country        Country @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  dominantParty  Party   @relation("DominantParty", fields: [dominantPartyId], references: [id])
+  weakerParty    Party?  @relation("WeakerParty", fields: [weakerPartyId], references: [id])
+
+  @@index([countryId, date])
+  @@map("power_balance_snapshots")
+}
+
+model PolicyTemplate {
+  id          String   @id @default(cuid())
+  key         String   @unique // US, CHINA, ISRAEL
+  name        String
+  version     String
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  weights TemplateWeight[]
+
+  @@map("policy_templates")
+}
+
+model Feature {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  description String
+  createdAt   DateTime @default(now())
+
+  templateWeights TemplateWeight[]
+  actionSignals   ActionSignal[]
+  partySignals    PartySignal[]
+
+  @@map("features")
+}
+
+model TemplateWeight {
+  id         String @id @default(cuid())
+  templateId String
+  featureId  String
+  weight     Float
+
+  template PolicyTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  feature  Feature        @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, featureId])
+  @@index([templateId])
+  @@map("template_weights")
+}
+
+model ActionSignal {
+  id         String   @id @default(cuid())
+  countryId  String
+  date       DateTime @default(now())
+  sourceType String   // e.g., "UN_VOTE", "TREATY", "SANCTION"
+  sourceRef  String   // reference identifier
+  featureId  String
+  magnitude  Float    // 0-1
+  direction  Float?   // -1 to 1 (optional)
+  notes      String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  country Country @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  feature Feature @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@index([countryId, date])
+  @@index([featureId])
+  @@map("action_signals")
+}
+
+model PartySignal {
+  id         String   @id @default(cuid())
+  partyId    String
+  date       DateTime @default(now())
+  sourceType String   // e.g., "VOTE_RECORD", "POLICY_PROPOSAL"
+  sourceRef  String
+  featureId  String
+  magnitude  Float    // 0-1
+  notes      String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  party   Party   @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  feature Feature @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@index([partyId, date])
+  @@index([featureId])
+  @@map("party_signals")
+}
+
+model CountryScoreSnapshot {
+  id                String   @id @default(cuid())
+  countryId         String
+  date              DateTime @default(now())
+  mode              String   @default("A") // Always 'A'
+  usScore           Float
+  chinaScore        Float
+  israelScore       Float
+  independentScore  Float
+  topAlignment      String   // US, CHINA, ISRAEL, INDEPENDENT
+  explainJson       Json     // Detailed explanations
+  createdAt         DateTime @default(now())
+
+  country Country @relation(fields: [countryId], references: [id], onDelete: Cascade)
+
+  @@index([countryId, date])
+  @@map("country_score_snapshots")
+}
+
+model PartyScoreSnapshot {
+  id               String   @id @default(cuid())
+  partyId          String
+  date             DateTime @default(now())
+  mode             String   @default("B") // Always 'B'
+  usScore          Float
+  chinaScore       Float
+  israelScore      Float
+  independentScore Float
+  topAlignment     String   // US, CHINA, ISRAEL, INDEPENDENT
+  explainJson      Json     // Detailed explanations
+  createdAt        DateTime @default(now())
+
+  party Party @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@index([partyId, date])
+  @@map("party_score_snapshots")
+}
+
+// ============================================================================
+// Real Data Integration Models (v0.2)
+// ============================================================================
+
+model SourceRun {
+  id          String    @id @default(cuid())
+  source      String    // e.g., "UNGA", "COMTRADE", "MANIFESTO", "PARLGOV"
+  params      Json?     // e.g., {years: [2020,2021], countries: ["USA"]}
+  status      String    // "RUNNING", "SUCCESS", "FAILED"
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  statsJson   Json?     // e.g., {rowsFetched: 1234, countriesUpdated: 50}
+  errorLog    String?   @db.Text
+  createdAt   DateTime  @default(now())
+
+  rawArtifacts     RawArtifact[]
+  countrySignals   CountrySignal[]
+  partySignals     PartySignal2[]
+
+  @@index([source, status])
+  @@index([startedAt])
+  @@map("source_runs")
+}
+
+model RawArtifact {
+  id            String   @id @default(cuid())
+  sourceRunId   String
+  contentHash   String   // SHA256 of content for dedup
+  retrievedAt   DateTime @default(now())
+  storagePath   String?  // e.g., s3://bucket/key or file path
+  contentJson   Json?    // Optionally store full JSON here
+  sizeBytes     Int?
+  metadata      Json?    // e.g., {url: "...", apiVersion: "..."}
+  createdAt     DateTime @default(now())
+
+  sourceRun SourceRun @relation(fields: [sourceRunId], references: [id], onDelete: Cascade)
+
+  @@index([sourceRunId])
+  @@index([contentHash])
+  @@map("raw_artifacts")
+}
+
+model CountrySignal {
+  id          String    @id @default(cuid())
+  iso3        String
+  signalType  String    // e.g., "UNGA_AGREE_US", "TRADE_SHARE_CHINA"
+  periodStart DateTime
+  periodEnd   DateTime
+  value       Float     // Normalized value
+  valueJson   Json?     // Additional structured data
+  weight      Float     @default(1.0)
+  confidence  Float     @default(1.0)
+  sourceRunId String
+  createdAt   DateTime  @default(now())
+
+  sourceRun SourceRun @relation(fields: [sourceRunId], references: [id], onDelete: Cascade)
+
+  @@index([iso3, signalType])
+  @@index([periodStart, periodEnd])
+  @@index([sourceRunId])
+  @@map("country_signals")
+}
+
+model PartySignal2 {
+  id          String    @id @default(cuid())
+  partyId     String
+  signalType  String    // e.g., "MANIFESTO_INTLISM", "VOTE_RECORD_MARKET"
+  periodStart DateTime
+  periodEnd   DateTime
+  value       Float
+  valueJson   Json?
+  weight      Float     @default(1.0)
+  confidence  Float     @default(1.0)
+  sourceRunId String
+  createdAt   DateTime  @default(now())
+
+  sourceRun SourceRun @relation(fields: [sourceRunId], references: [id], onDelete: Cascade)
+
+  @@index([partyId, signalType])
+  @@index([periodStart, periodEnd])
+  @@index([sourceRunId])
+  @@map("party_signals_v2")
+}
+
+model CountryFeatureSnapshot {
+  id              String   @id @default(cuid())
+  iso3            String
+  periodStart     DateTime
+  periodEnd       DateTime
+  featuresJson    Json     // Map of feature -> value
+  inputsHash      String   // Hash of input signals used
+  mappingVersion  String   // Version of signal->feature mapping
+  confidence      Float    @default(1.0)
+  createdAt       DateTime @default(now())
+
+  @@index([iso3, periodStart])
+  @@index([mappingVersion])
+  @@map("country_feature_snapshots")
+}
+
+model PartyFeatureSnapshot {
+  id              String   @id @default(cuid())
+  partyId         String
+  periodStart     DateTime
+  periodEnd       DateTime
+  featuresJson    Json
+  inputsHash      String
+  mappingVersion  String
+  confidence      Float    @default(1.0)
+  createdAt       DateTime @default(now())
+
+  @@index([partyId, periodStart])
+  @@index([mappingVersion])
+  @@map("party_feature_snapshots")
+}
+
+model TemplateVersion {
+  id          String   @id @default(cuid())
+  templateKey String   // "US", "CHINA", "ISRAEL"
+  version     String   // "2025-12", "2024-06"
+  name        String
+  description String?  @db.Text
+  weightsJson Json     // Map of feature -> weight
+  references  Json?    // URLs, documents cited
+  isActive    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([templateKey, version])
+  @@index([templateKey, isActive])
+  @@map("template_versions")
+}

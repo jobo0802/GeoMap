@@ -1,0 +1,33 @@
+{
+  "name": "@geomap/api",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "clean": "rm -rf dist",
+    "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:generate": "prisma generate",
+    "db:seed": "tsx src/scripts/seed.ts",
+    "db:recompute": "tsx src/scripts/recompute.ts",
+    "db:studio": "prisma studio",
+    "seed:templates": "tsx src/scripts/seed-templates-v2.ts",
+    "ingest:unga": "tsx src/scripts/ingest-unga.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "^9.0.1",
+    "@geomap/scoring": "workspace:*",
+    "@geomap/shared": "workspace:*",
+    "@prisma/client": "^5.9.1",
+    "fastify": "^4.26.0",
+    "zod": "^3.22.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "prisma": "^5.9.1",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.3"
+  }
+}
